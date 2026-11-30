@@ -1,4 +1,4 @@
-"""Exercise HTTP handling and the real Qt/Windows clipboard with synthetic pixels."""
+"""Exercise HTTP handling and the Qt clipboard with synthetic pixels."""
 import threading
 import os
 from pathlib import Path
@@ -15,11 +15,13 @@ from receiver import ReceiverServer, Window, drag_payload, clean_drag_cache, CAC
 def main():
     app = QApplication([])
     clipboard = app.clipboard()
-    backup = QMimeData()
-    original = clipboard.mimeData()
-    if original:
-        for fmt in original.formats():
-            backup.setData(fmt, original.data(fmt))
+    offscreen = app.platformName() == 'offscreen'
+    if not offscreen:
+        backup = QMimeData()
+        original = clipboard.mimeData()
+        if original:
+            for fmt in original.formats():
+                backup.setData(fmt, original.data(fmt))
     server = ReceiverServer(('127.0.0.1', 0), 'test-token')
     window = Window(server, 'test-only')
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -131,7 +133,12 @@ def main():
         window.cache_timer.stop()
         window.preview.hide()
         window.tray.hide()
-        clipboard.setMimeData(backup)
+        if offscreen:
+            # The offscreen clipboard is private to this test process. Restoring
+            # a QMimeData object there can crash PySide6 at application teardown.
+            clipboard.clear()
+        else:
+            clipboard.setMimeData(backup)
         app.processEvents()
         server.shutdown()
         server.server_close()
